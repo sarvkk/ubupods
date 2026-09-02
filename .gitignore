@@ -1,0 +1,12 @@
+daemon/build/
+daemon/*.log
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+*.so
+/tmp/
+*.desktop
+*.log
+indicator/__pycache__/
+*.shell-extension.zip
