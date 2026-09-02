@@ -12,14 +12,6 @@ Omarchy uses `omarchy plugin add` and `pacman -S qt6-connectivity` and a QML pan
 
 Credit where it is due. The daemon is Kavish Devar’s [librepods](https://github.com/kavishdevar/librepods). He reverse engineered the AAP bits and the BLE battery path. The copy in `daemon/` is a patched fork that adds the status file, the `status` and `ca:` and `onebud:` and `adaptive:` verbs, and the Pro 3 and Max 2 models. See `daemon/UPSTREAM.md` for the exact fork point.
 
-## Verification for the original plugin
-
-You linked `https://plugins.omarchy.org/plugin.html?id=io.github.thisisgm.omapods#verification`.
-
-That ID is `io.github.thisisgm.omapods`. The real listing lives at `https://omarchyplugins.com/plugin.html?id=io.github.thisisgm.omapods`. `plugins.omarchy.org` is an alias that sometimes lags. If you see "Plugin not found" or "0 community plugins" there, try the `omarchyplugins.com` host. When I checked it showed 2028 plugins and the listing was there, version 1.3.6, manifest `schemaVersion: 1`, kind `bar-widget`.
-
-The `#verification` part just scrolls to the badge that says `Verified`. That means either automated checks passed or a maintainer glanced at the commit. It is not a security audit. The marketplace is clear about this. Plugins run unsandboxed as your user, marketplace or not.
-
 ## What you get
 
 No polling. The daemon writes one JSON line when something changes and deletes the file when it stops.
