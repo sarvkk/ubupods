@@ -3,6 +3,6 @@
   "name": "Ubupods",
   "description": "AirPods battery + listening modes for Ubuntu (watches librepods status.json, calls librepods-ctl). Port of omarchy-pods io.github.thisisgm.omapods for GNOME 46.",
   "shell-version": ["46", "47", "48"],
-  "version": 1,
+  "version": 2,
   "url": "https://github.com/thisisgm/omarchy-pods"
 }

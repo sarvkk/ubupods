@@ -35,6 +35,13 @@ static QByteArray withPodsBattery(const QByteArray &frame, quint8 podsByte)
     return other;
 }
 
+static QByteArray withCaseNibble(const QByteArray &frame, quint8 nibble)
+{
+    QByteArray other = frame;
+    other[7] = char((quint8(other[7]) & 0xF0) | (nibble & 0x0F));
+    return other;
+}
+
 // Bit 5 of the status byte says the left pod is primary, and clearing it flips the nibbles.
 static QByteArray withRightPodPrimary(const QByteArray &frame)
 {
@@ -70,6 +77,7 @@ private slots:
     void unparseableFrameIsDropped();
     void realAirPodsFrameIsParsed();
     void podsBatteryKeepsLeftAndRightApart();
+    void batteryNibblesAboveTenAreUnknownOrFull();
 };
 
 void TestBleManager::unparseableFrameIsDropped_data()
@@ -116,6 +124,29 @@ void TestBleManager::podsBatteryKeepsLeftAndRightApart()
     QCOMPARE(parseFrame(withRightPodPrimary(unequalPods), &parsed), 1);
     QCOMPARE(parsed.leftPodBattery, 80);
     QCOMPARE(parsed.rightPodBattery, 20);
+}
+
+void TestBleManager::batteryNibblesAboveTenAreUnknownOrFull()
+{
+    const QByteArray base = QByteArray::fromHex(airPodsFrameHex);
+    BleInfo parsed;
+
+    // 0xA-0xE is 100%; treating it as nibble * 10 produced 110-140%.
+    QCOMPARE(parseFrame(withPodsBattery(base, 0xA9), &parsed), 1);
+    QCOMPARE(parsed.leftPodBattery, 90);
+    QCOMPARE(parsed.rightPodBattery, 100);
+
+    // 0xB and 0xE are not literal percentages either.
+    QCOMPARE(parseFrame(withPodsBattery(base, 0xBE), &parsed), 1);
+    QCOMPARE(parsed.leftPodBattery, 100);
+    QCOMPARE(parsed.rightPodBattery, 100);
+
+    QCOMPARE(parseFrame(withCaseNibble(base, 0xE), &parsed), 1);
+    QCOMPARE(parsed.caseBattery, 100);
+    QCOMPARE(parseFrame(withCaseNibble(base, 0xB), &parsed), 1);
+    QCOMPARE(parsed.caseBattery, 100);
+    QCOMPARE(parseFrame(withCaseNibble(base, 0xF), &parsed), 1);
+    QCOMPARE(parsed.caseBattery, -1);
 }
 
 QTEST_GUILESS_MAIN(TestBleManager)

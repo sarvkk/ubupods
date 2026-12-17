@@ -211,18 +211,109 @@ private slots:
         QVERIFY(b.isHeadsetCharging());
     }
 
+    void encryptedPodLevelAbove100_keepsLastValidReading()
+    {
+        Battery b;
+        QVERIFY(b.parseEncryptedPacket(payload(80, 70, 60), true, false, false));
+        QCOMPARE(b.getLeftPodLevel(), quint8(80));
+        QCOMPARE(b.getRightPodLevel(), quint8(70));
+
+        QVERIFY(b.parseEncryptedPacket(payload(105, 101, 60), true, false, false));
+        QCOMPARE(b.getLeftPodLevel(), quint8(80));
+        QCOMPARE(b.getRightPodLevel(), quint8(70));
+    }
+
+    void encryptedPodLevelAbove100_withNoPriorReading_staysUnavailable()
+    {
+        Battery b;
+        QVERIFY(b.parseEncryptedPacket(payload(105, 101, 60), true, false, false));
+        QVERIFY(!b.isLeftPodAvailable());
+        QVERIFY(!b.isRightPodAvailable());
+    }
+
+    void parsePacket_disconnectedPod_stillCountsForPrimaryOrder()
+    {
+        Battery b;
+        QVERIFY(b.parsePacket(statusPacket({{Battery::Component::Left, 0, Battery::BatteryStatus::Disconnected},
+                                            {Battery::Component::Right, 80, Battery::BatteryStatus::Discharging}})));
+        QCOMPARE(b.getPrimaryPod(), Battery::Component::Left);
+        QCOMPARE(b.getSecondaryPod(), Battery::Component::Right);
+    }
+
+    void parsePacket_disconnectedAtZero_clearsStaleReading()
+    {
+        Battery b;
+        QVERIFY(b.parsePacket(statusPacket({{Battery::Component::Left, 80, Battery::BatteryStatus::Discharging},
+                                            {Battery::Component::Right, 80, Battery::BatteryStatus::Discharging},
+                                            {Battery::Component::Case, 90, Battery::BatteryStatus::Discharging}})));
+        QCOMPARE(b.getLeftPodLevel(), quint8(80));
+        QCOMPARE(b.getCaseLevel(), quint8(90));
+
+        QVERIFY(b.parsePacket(statusPacket({{Battery::Component::Left, 0, Battery::BatteryStatus::Disconnected},
+                                            {Battery::Component::Right, 80, Battery::BatteryStatus::Discharging},
+                                            {Battery::Component::Case, 0, Battery::BatteryStatus::Disconnected}})));
+        QVERIFY(!b.isLeftPodAvailable());
+        QCOMPARE(b.getLeftPodLevel(), quint8(0));
+        QVERIFY(b.isRightPodAvailable());
+        QCOMPARE(b.getRightPodLevel(), quint8(80));
+        QVERIFY(!b.isCaseAvailable());
+    }
+
+    void parsePacket_disconnectedWithLevel_keepsReading()
+    {
+        Battery b;
+        QVERIFY(b.parsePacket(statusPacket({{Battery::Component::Left, 87, Battery::BatteryStatus::Disconnected}})));
+        QVERIFY(b.isLeftPodAvailable());
+        QCOMPARE(b.getLeftPodLevel(), quint8(87));
+        QVERIFY(!b.isLeftPodCharging());
+    }
+
+    void parsePacket_zeroWhileDischarging_isARealReading()
+    {
+        Battery b;
+        QVERIFY(b.parsePacket(statusPacket({{Battery::Component::Left, 0, Battery::BatteryStatus::Discharging}})));
+        QVERIFY(b.isLeftPodAvailable());
+        QCOMPARE(b.getLeftPodLevel(), quint8(0));
+    }
+
+    void parsePacket_levelAbove100_isUnknownAndClearsStaleReading()
+    {
+        Battery b;
+        QVERIFY(b.parsePacket(statusPacket({{Battery::Component::Case, 86, Battery::BatteryStatus::Discharging}})));
+        QCOMPARE(b.getCaseLevel(), quint8(86));
+
+        QVERIFY(b.parsePacket(statusPacket({{Battery::Component::Case, 255, Battery::BatteryStatus::Discharging}})));
+        QVERIFY(!b.isCaseAvailable());
+        QCOMPARE(b.getCaseLevel(), quint8(0));
+    }
+
 private:
+    struct ComponentReading
+    {
+        Battery::Component type;
+        int level;
+        Battery::BatteryStatus status;
+    };
+
+    QByteArray statusPacket(const QList<ComponentReading> &entries)
+    {
+        QByteArray buf = AirPodsPackets::Parse::BATTERY_STATUS;
+        buf.append(static_cast<char>(entries.size()));
+        for (const auto &entry : entries)
+        {
+            buf.append(static_cast<char>(entry.type));
+            buf.append(static_cast<char>(0x01));
+            buf.append(static_cast<char>(entry.level));
+            buf.append(static_cast<char>(entry.status));
+            buf.append(static_cast<char>(0x01));
+        }
+        return buf;
+    }
+
     // The AAP battery packet for a headset, which is what establishes a real level.
     QByteArray headsetPacket(int level)
     {
-        QByteArray buf = AirPodsPackets::Parse::BATTERY_STATUS;
-        buf.append(static_cast<char>(1));
-        buf.append(static_cast<char>(Battery::Component::Headset));
-        buf.append(static_cast<char>(0x01));
-        buf.append(static_cast<char>(level));
-        buf.append(static_cast<char>(Battery::BatteryStatus::Discharging));
-        buf.append(static_cast<char>(0x01));
-        return buf;
+        return statusPacket({{Battery::Component::Headset, level, Battery::BatteryStatus::Discharging}});
     }
 };
 

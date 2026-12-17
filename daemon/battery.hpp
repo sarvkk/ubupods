@@ -104,18 +104,42 @@ public:
             }
 
             Component comp = static_cast<Component>(type);
-            auto level = static_cast<quint8>(packet[offset + 2]);
-            auto status = static_cast<BatteryStatus>(packet[offset + 3]);
-
-            if (status != BatteryStatus::Disconnected)
+            if (comp != Component::Headset && comp != Component::Right &&
+                comp != Component::Left && comp != Component::Case)
             {
-                newStates[comp] = {level, status};
+                continue;
             }
 
-            // If this is a pod (Left or Right), add it to the list
+            // Track pods before the sentinel check so primary/secondary order
+            // survives a component reporting unknown.
             if (comp == Component::Left || comp == Component::Right || comp == Component::Headset)
             {
                 podsInPacket.append(comp);
+            }
+
+            auto level = static_cast<quint8>(packet[offset + 2]);
+            auto status = static_cast<BatteryStatus>(packet[offset + 3]);
+
+            // Two "I don't know" sentinels: >100 (the case sends 255 while it
+            // works out what it is holding) and disconnected at 0. Clear the
+            // component instead of keeping a stale high reading.
+            if (level > 100 ||
+                (status == BatteryStatus::Disconnected && level == 0))
+            {
+                newStates[comp] = {};
+                continue;
+            }
+            // Disconnected with a valid level is a real reading: a pod seated
+            // in the case stops talking while still reporting its charge.
+            // Mark it discharging so availability keeps working; a genuine 0%
+            // discharging reading is valid and must not be treated as unknown.
+            if (status == BatteryStatus::Disconnected)
+            {
+                newStates[comp] = {level, BatteryStatus::Discharging};
+            }
+            else
+            {
+                newStates[comp] = {level, status};
             }
         }
 
@@ -190,14 +214,19 @@ public:
                     headsetCharging ? BatteryStatus::Charging : BatteryStatus::Discharging};
             }
         } else {
-            if (rawLeftBattery == CHAR_MAX) {
-                rawLeftBattery = states.value(Component::Left).level; // Use last valid level
-                isLeftCharging = states.value(Component::Left).status == BatteryStatus::Charging;
+            const auto leftState = states.value(Component::Left);
+            const auto rightState = states.value(Component::Right);
+            const bool leftInvalid = rawLeftBattery == CHAR_MAX || rawLeftBattery > 100;
+            const bool rightInvalid = rawRightBattery == CHAR_MAX || rawRightBattery > 100;
+
+            if (leftInvalid) {
+                rawLeftBattery = leftState.level; // Use last valid level
+                isLeftCharging = leftState.status == BatteryStatus::Charging;
             }
 
-            if (rawRightBattery == CHAR_MAX) {
-                rawRightBattery = states.value(Component::Right).level; // Use last valid level
-                isRightCharging = states.value(Component::Right).status == BatteryStatus::Charging;
+            if (rightInvalid) {
+                rawRightBattery = rightState.level; // Use last valid level
+                isRightCharging = rightState.status == BatteryStatus::Charging;
             }
 
             if (rawCaseBattery == CHAR_MAX) {
@@ -205,9 +234,14 @@ public:
                 isCaseCharging = states.value(Component::Case).status == BatteryStatus::Charging;
             }
 
-            // Update states
-            states[Component::Left] = {static_cast<quint8>(rawLeftBattery), isLeftCharging ? BatteryStatus::Charging : BatteryStatus::Discharging};
-            states[Component::Right] = {static_cast<quint8>(rawRightBattery), isRightCharging ? BatteryStatus::Charging : BatteryStatus::Discharging};
+            // Update states. An invalid reading with no prior valid value stays
+            // unavailable instead of turning into a 0% discharging reading.
+            if (!leftInvalid || leftState.status != BatteryStatus::Disconnected) {
+                states[Component::Left] = {static_cast<quint8>(rawLeftBattery), isLeftCharging ? BatteryStatus::Charging : BatteryStatus::Discharging};
+            }
+            if (!rightInvalid || rightState.status != BatteryStatus::Disconnected) {
+                states[Component::Right] = {static_cast<quint8>(rawRightBattery), isRightCharging ? BatteryStatus::Charging : BatteryStatus::Discharging};
+            }
             // Only a docked pod can read the case, so the payload's 0 there means unknown and writing it would publish a flat case and trip the low-battery latch.
             if ((rawCaseBattery > 0 || podInCase) && rawCaseBattery <= 100) {
                 states[Component::Case] = {static_cast<quint8>(rawCaseBattery), isCaseCharging ? BatteryStatus::Charging : BatteryStatus::Discharging};

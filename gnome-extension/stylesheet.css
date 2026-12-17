@@ -1,7 +1,249 @@
-.ubupods-label {
-  font-size: 0.9em;
-  margin-left: 4px;
+/* Ubupods GNOME Shell widget */
+
+.ubupods-panel-box {
+    spacing: 4px;
 }
-.ubupods-header {
-  font-weight: bold;
+
+.ubupods-label {
+    font-size: 0.92em;
+    font-weight: 600;
+    margin-left: 2px;
+}
+
+.ubupods-label-low {
+    color: #f66151;
+}
+
+.ubupods-label-charging {
+    color: #8ff0a4;
+}
+
+.ubupods-card {
+    min-width: 288px;
+    margin: 4px 8px;
+    padding: 12px 14px;
+    border-radius: 12px;
+    background-color: rgba(255, 255, 255, 0.06);
+}
+
+.ubupods-badge {
+    width: 40px;
+    height: 40px;
+    border-radius: 20px;
+    background-color: rgba(120, 174, 237, 0.18);
+}
+
+.ubupods-badge-off {
+    background-color: rgba(255, 255, 255, 0.08);
+}
+
+.ubupods-badge-icon {
+    color: #78aeed;
+}
+
+.ubupods-badge-off .ubupods-badge-icon {
+    color: rgba(255, 255, 255, 0.55);
+}
+
+.ubupods-title {
+    font-weight: 700;
+    font-size: 1.02em;
+}
+
+.ubupods-subtitle {
+    color: rgba(255, 255, 255, 0.62);
+    font-size: 0.88em;
+}
+
+.ubupods-small {
+    font-size: 0.78em;
+}
+
+.ubupods-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 4px;
+    background-color: rgba(255, 255, 255, 0.35);
+}
+
+.ubupods-dot-on {
+    background-color: #8ff0a4;
+}
+
+.ubupods-section-item {
+    padding: 10px 16px 2px 16px;
+}
+
+.ubupods-section-title {
+    color: rgba(255, 255, 255, 0.48);
+    font-size: 0.72em;
+    font-weight: 700;
+}
+
+.ubupods-row-box {
+    spacing: 10px;
+}
+
+.ubupods-header-row {
+    spacing: 12px;
+}
+
+.ubupods-sub-row {
+    spacing: 6px;
+}
+
+.ubupods-batt-box {
+    spacing: 10px;
+}
+
+.ubupods-batt-row {
+    spacing: 10px;
+    min-height: 28px;
+}
+
+.ubupods-batt-icon-normal {
+    color: #78aeed;
+}
+
+.ubupods-batt-icon-charging {
+    color: #8ff0a4;
+}
+
+.ubupods-batt-icon-low {
+    color: #f66151;
+}
+
+.ubupods-batt-namebox {
+    min-width: 68px;
+}
+
+.ubupods-batt-name {
+    font-weight: 600;
+}
+
+.ubupods-bar-track {
+    width: 104px;
+    height: 6px;
+    border-radius: 3px;
+    background-color: rgba(255, 255, 255, 0.14);
+}
+
+.ubupods-bar-fill {
+    height: 6px;
+    border-radius: 3px;
+    background-color: #78aeed;
+}
+
+.ubupods-bar-normal {
+    background-color: #78aeed;
+}
+
+.ubupods-bar-charging {
+    background-color: #8ff0a4;
+}
+
+.ubupods-bar-low {
+    background-color: #f66151;
+}
+
+.ubupods-batt-pct {
+    min-width: 42px;
+    font-weight: 700;
+}
+
+.ubupods-pct-normal {
+    color: inherit;
+}
+
+.ubupods-pct-charging {
+    color: #8ff0a4;
+}
+
+.ubupods-pct-low {
+    color: #f66151;
+}
+
+.ubupods-row {
+    margin: 1px 8px;
+    padding: 8px 12px;
+    border-radius: 10px;
+}
+
+.ubupods-row-active {
+    background-color: rgba(120, 174, 237, 0.2);
+}
+
+.ubupods-row-icon {
+    color: rgba(255, 255, 255, 0.72);
+}
+
+.ubupods-row-icon-active {
+    color: #78aeed;
+}
+
+.ubupods-row-title {
+    font-weight: 500;
+}
+
+.ubupods-check {
+    color: #78aeed;
+}
+
+.ubupods-adaptive-row {
+    padding-top: 4px;
+}
+
+.ubupods-adaptive-box {
+    spacing: 8px;
+}
+
+.ubupods-adaptive-value {
+    min-width: 38px;
+    font-weight: 700;
+}
+
+.ubupods-step-btn {
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    border-radius: 14px;
+    background-color: rgba(255, 255, 255, 0.1);
+    color: inherit;
+    font-weight: 700;
+}
+
+.ubupods-step-btn:hover {
+    background-color: rgba(255, 255, 255, 0.18);
+}
+
+.ubupods-step-btn:active {
+    background-color: rgba(120, 174, 237, 0.35);
+}
+
+.ubupods-refresh-btn {
+    width: 26px;
+    height: 26px;
+    padding: 0;
+    border-radius: 13px;
+    background-color: rgba(255, 255, 255, 0.08);
+    color: rgba(255, 255, 255, 0.72);
+}
+
+.ubupods-refresh-btn:hover {
+    background-color: rgba(255, 255, 255, 0.18);
+    color: #ffffff;
+}
+
+.ubupods-refresh-btn:active {
+    background-color: rgba(120, 174, 237, 0.35);
+}
+
+.ubupods-switch {
+    margin: 1px 8px;
+    border-radius: 10px;
+    padding: 8px 12px;
+}
+
+.ubupods-error-row {
+    color: #f66151;
 }

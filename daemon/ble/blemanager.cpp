@@ -30,6 +30,16 @@ AirpodsTrayApp::Enums::AirPodsModel getModelName(quint16 modelId)
     return modelMap.value(modelId, AirPodsModel::Unknown);
 }
 
+// Proximity Pairing battery nibble: 0-9 -> 0-90%, 0xA-0xE -> 100%, 0xF absent.
+static int batteryNibbleToPercent(int nibble)
+{
+    if (nibble < 0 || nibble > 14)
+        return -1;
+    if (nibble >= 10)
+        return 100;
+    return nibble * 10;
+}
+
 QString getColorName(quint8 colorId)
 {
     switch (colorId)
@@ -183,10 +193,10 @@ void BleManager::onDeviceDiscovered(const QBluetoothDeviceInfo &info)
             // Parse battery levels
             int leftNibble = areValuesFlipped ? (podsBatteryByte >> 4) & 0x0F : podsBatteryByte & 0x0F;
             int rightNibble = areValuesFlipped ? podsBatteryByte & 0x0F : (podsBatteryByte >> 4) & 0x0F;
-            deviceInfo.leftPodBattery = (leftNibble == 15) ? -1 : leftNibble * 10;
-            deviceInfo.rightPodBattery = (rightNibble == 15) ? -1 : rightNibble * 10;
+            deviceInfo.leftPodBattery = batteryNibbleToPercent(leftNibble);
+            deviceInfo.rightPodBattery = batteryNibbleToPercent(rightNibble);
             int caseNibble = flagsAndCaseBattery & 0x0F; // Extracts lower nibble
-            deviceInfo.caseBattery = (caseNibble == 15) ? -1 : caseNibble * 10;
+            deviceInfo.caseBattery = batteryNibbleToPercent(caseNibble);
 
             // Parse charging statuses from flags (uper 4 bits of data[7])
             quint8 flags = (flagsAndCaseBattery >> 4) & 0x0F;                                        // Extracts lower nibble
