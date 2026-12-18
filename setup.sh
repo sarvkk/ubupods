@@ -117,12 +117,12 @@ cmake -S "$DAEMON" -B "$BUILD" -G Ninja -DBUILD_TESTING=OFF
 cmake --build "$BUILD"
 cmake --install "$BUILD" --prefix "$PREFIX"
 
-# Ubuntu user manager cannot handle the upstream hardening (ProtectSystem=strict etc fails with 218/CAPABILITIES)
-# Replace the installed unit with a minimal one that works on Noble's systemd 255.
+# The upstream unit drops its capability bounding set (CapabilityBoundingSet=), which the
+# user manager here cannot do (exit 218/CAPABILITIES). Always replace the installed unit
+# with a minimal one that works on Noble's systemd 255.
 INSTALLED_UNIT="$PREFIX/share/systemd/user/librepods.service"
-if grep -q "ProtectSystem=strict" "$INSTALLED_UNIT" 2>/dev/null; then
-  echo "[ubupods] Patching systemd unit for Ubuntu 24.04..."
-  cat > "$INSTALLED_UNIT" <<'UNIT'
+echo "[ubupods] Patching systemd unit for Ubuntu 24.04..."
+cat > "$INSTALLED_UNIT" <<'UNIT'
 [Unit]
 Description=librepods AirPods daemon (Ubuntu 24.04)
 After=graphical-session.target
@@ -138,7 +138,6 @@ RestartSec=5
 [Install]
 WantedBy=graphical-session.target
 UNIT
-fi
 
 # Ensure ~/.local/bin on PATH for this shell (Ubuntu already adds it via ~/.profile)
 export PATH="$BIN:$PATH"
@@ -170,12 +169,12 @@ cp -f "$ROOT/indicator/model.py" "$BIN/model.py"
 
 # autostart
 mkdir -p "${HOME}/.config/autostart"
-cat > "${HOME}/.config/autostart/ubupods-indicator.desktop" <<'DESKTOP'
+cat > "${HOME}/.config/autostart/ubupods-indicator.desktop" <<DESKTOP
 [Desktop Entry]
 Type=Application
 Name=Ubupods Indicator
 Comment=AirPods battery + listening modes for Ubuntu (watches librepods status.json)
-Exec=ubupods-indicator
+Exec=${BIN}/ubupods-indicator
 Icon=audio-headphones
 Terminal=false
 Categories=Utility;
