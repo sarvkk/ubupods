@@ -49,9 +49,9 @@
 #include "systemsleepmonitor.hpp"
 #include "controlreconnect.hpp"
 
-// Ubuntu 24.04 ships Qt 6.4 — GenericStateLocation and setColorScheme are 6.5+.
+// Ubuntu 24.04 ships Qt 6.4 — GenericStateLocation requires Qt 6.7.
 // Keep the same on-disk path ($XDG_STATE_HOME/librepods) without bumping the Qt requirement.
-#if QT_VERSION < QT_VERSION_CHECK(6, 5, 0)
+#if QT_VERSION < QT_VERSION_CHECK(6, 7, 0)
 inline QString ubupodsStateDir() {
     QString base = qEnvironmentVariable("XDG_STATE_HOME");
     if (base.isEmpty()) base = QDir::homePath() + QStringLiteral("/.local/state");
@@ -1881,7 +1881,7 @@ int main(int argc, char *argv[]) {
         }
         QQuickStyle::setStyle("Basic");
         appOwner = std::make_unique<QApplication>(argc, argv);
-#if QT_VERSION >= QT_VERSION_CHECK(6, 5, 0)
+#if QT_VERSION >= QT_VERSION_CHECK(6, 8, 0)
         QGuiApplication::styleHints()->setColorScheme(Qt::ColorScheme::Dark);
 #endif
     }
