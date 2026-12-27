@@ -90,7 +90,10 @@ if systemctl --user is-active --quiet librepods.service; then
 else
   systemctl --user start librepods.service
 fi
-systemctl --user is-active --quiet librepods.service && echo "  librepods is running." || echo "  librepods failed — check: journalctl --user -u librepods.service"
+if ! systemctl --user is-active --quiet librepods.service; then
+  echo "librepods failed — check journalctl --user -u librepods.service" >&2
+  exit 1
+fi
 
 "$ROOT/scripts/install-indicator.sh"
 
