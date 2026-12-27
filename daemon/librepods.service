@@ -26,7 +26,7 @@ ProtectHome=read-only
 ReadWritePaths=%t
 PrivateTmp=yes
 NoNewPrivileges=yes
-CapabilityBoundingSet=
+# Ubuntu 24.04 user managers can fail with 218/CAPABILITIES when dropping the bounding set.
 RestrictSUIDSGID=yes
 RestrictNamespaces=yes
 LockPersonality=yes

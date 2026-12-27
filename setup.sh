@@ -9,10 +9,20 @@ BUILD="$DAEMON/build"
 PREFIX="${HOME}/.local"
 BIN="$PREFIX/bin"
 
+if [[ $EUID == 0 ]]; then
+  echo "Run this installer as your desktop user, without sudo." >&2
+  exit 1
+fi
+if [[ ! -f "$DAEMON/CMakeLists.txt" ]]; then
+  echo "Missing daemon/CMakeLists.txt. Restore the bundled daemon from this checkout before installing." >&2
+  exit 1
+fi
+
 # --- 1) apt deps (Ubuntu 24.04 Noble, GNOME 46, Qt 6.4) ---
 # Arch names from upstream setup: cmake ninja qt6-connectivity qt6-tools qt6-declarative pkgconf libpulse
 # Ubuntu equivalents (with extra deps daemon/CMakeLists.txt actually needs):
 APT_PKGS=(
+  build-essential
   cmake
   ninja-build
   pkg-config
@@ -56,88 +66,11 @@ if ! dpkg -s bluez >/dev/null 2>&1; then
   sudo apt install -y bluez
 fi
 
-# --- 2) ensure daemon sources exist ---
-# This repo may be cloned without --recursive; daemon/ is the patched librepods linux/ subtree.
-if [ ! -f "$DAEMON/CMakeLists.txt" ]; then
-  echo "[ubupods] daemon/ not found — fetching from thisisgm/omarchy-pods..."
-  if [ -d "$DAEMON" ]; then
-    rm -rf "$DAEMON"
-  fi
-  # shallow clone just to copy daemon/ (avoid pulling whole history into this repo)
-  TMP="$(mktemp -d)"
-  trap 'rm -rf "$TMP"' EXIT
-  git clone --depth 1 https://github.com/thisisgm/omarchy-pods.git "$TMP/omarchy-pods"
-  cp -a "$TMP/omarchy-pods/daemon" "$ROOT/daemon"
-  # keep UPSTREAM + LICENSE alongside
-  mkdir -p "$ROOT/daemon"
-  echo "[ubupods] daemon fetched at $(grep -m1 forked daemon/UPSTREAM.md 2>/dev/null || echo unknown)."
-  rm -rf "$TMP"
-  trap - EXIT
-else
-  echo "[ubupods] daemon sources present."
-fi
-
-# --- 2b) patch daemon for Ubuntu 24.04 Qt 6.4 ---
-# Upstream uses Qt 6.5 APIs (GenericStateLocation, setColorScheme) that fail on Noble's Qt 6.4.
-if grep -q "GenericStateLocation" "$DAEMON/main.cpp" 2>/dev/null; then
-  echo "[ubupods] Patching daemon for Qt 6.4 (Ubuntu 24.04)..."
-  # keep a backup once
-  cp -n "$DAEMON/main.cpp" "$DAEMON/main.cpp.bak" 2>/dev/null || true
-  python3 <<'PYPATCH'
-import pathlib, re
-p = pathlib.Path("daemon/main.cpp")
-t = p.read_text()
-if "ubupodsStateDir" not in t:
-    t = t.replace(
-        '#include "systemsleepmonitor.hpp"\n#include "controlreconnect.hpp"',
-        '#include "systemsleepmonitor.hpp"\n#include "controlreconnect.hpp"\n\n// Ubuntu 24.04 ships Qt 6.4 — GenericStateLocation and setColorScheme are 6.5+.\n#if QT_VERSION < QT_VERSION_CHECK(6, 5, 0)\ninline QString ubupodsStateDir() {\n    QString base = qEnvironmentVariable("XDG_STATE_HOME");\n    if (base.isEmpty()) base = QDir::homePath() + QStringLiteral("/.local/state");\n    return base + QStringLiteral("/librepods");\n}\n#else\ninline QString ubupodsStateDir() {\n    return QStandardPaths::writableLocation(QStandardPaths::GenericStateLocation) + QStringLiteral("/librepods");\n}\n#endif'
-    )
-    t = t.replace(
-        '        const QString dir = QStandardPaths::writableLocation(QStandardPaths::GenericStateLocation)\n            + QStringLiteral("/librepods");',
-        '        const QString dir = ubupodsStateDir();'
-    )
-    t = t.replace(
-        '        QFile::remove(QStandardPaths::writableLocation(QStandardPaths::GenericStateLocation)\n                      + QStringLiteral("/librepods/status.json"));',
-        '        QFile::remove(ubupodsStateDir() + QStringLiteral("/status.json"));'
-    )
-    t = t.replace(
-        '        QQuickStyle::setStyle("Basic");\n        appOwner = std::make_unique<QApplication>(argc, argv);\n        QGuiApplication::styleHints()->setColorScheme(Qt::ColorScheme::Dark);',
-        '        QQuickStyle::setStyle("Basic");\n        appOwner = std::make_unique<QApplication>(argc, argv);\n#if QT_VERSION >= QT_VERSION_CHECK(6, 5, 0)\n        QGuiApplication::styleHints()->setColorScheme(Qt::ColorScheme::Dark);\n#endif'
-    )
-    p.write_text(t)
-    print("  patched main.cpp for Qt 6.4")
-else:
-    print("  already patched")
-PYPATCH
-fi
-
 # --- 3) build daemon into ~/.local (unit expects %h/.local/bin/librepods) ---
 echo "[ubupods] Building librepods daemon..."
 cmake -S "$DAEMON" -B "$BUILD" -G Ninja -DBUILD_TESTING=OFF
 cmake --build "$BUILD"
 cmake --install "$BUILD" --prefix "$PREFIX"
-
-# The upstream unit drops its capability bounding set (CapabilityBoundingSet=), which the
-# user manager here cannot do (exit 218/CAPABILITIES). Always replace the installed unit
-# with a minimal one that works on Noble's systemd 255.
-INSTALLED_UNIT="$PREFIX/share/systemd/user/librepods.service"
-echo "[ubupods] Patching systemd unit for Ubuntu 24.04..."
-cat > "$INSTALLED_UNIT" <<'UNIT'
-[Unit]
-Description=librepods AirPods daemon (Ubuntu 24.04)
-After=graphical-session.target
-PartOf=graphical-session.target
-
-[Service]
-Type=simple
-Environment=QT_LOGGING_RULES=openpods.debug=false
-ExecStart=%h/.local/bin/librepods --headless
-Restart=on-failure
-RestartSec=5
-
-[Install]
-WantedBy=graphical-session.target
-UNIT
 
 # Ensure ~/.local/bin on PATH for this shell (Ubuntu already adds it via ~/.profile)
 export PATH="$BIN:$PATH"
@@ -157,42 +90,12 @@ if systemctl --user is-active --quiet librepods.service; then
 else
   systemctl --user start librepods.service
 fi
-systemctl --user is-active --quiet librepods.service && echo "  librepods is running." || echo "  librepods failed — check: journalctl --user -u librepods.service"
-
-# --- 5) indicator ---
-echo "[ubupods] Installing indicator to ~/.local/bin/ubupods-indicator..."
-mkdir -p "$BIN"
-install -m 755 "$ROOT/indicator/ubupods-indicator.py" "$BIN/ubupods-indicator"
-install -m 644 "$ROOT/indicator/model.py" "$BIN/model.py"
-# also keep a copy for direct repo run
-cp -f "$ROOT/indicator/model.py" "$BIN/model.py"
-
-# autostart
-mkdir -p "${HOME}/.config/autostart"
-cat > "${HOME}/.config/autostart/ubupods-indicator.desktop" <<DESKTOP
-[Desktop Entry]
-Type=Application
-Name=Ubupods Indicator
-Comment=AirPods battery + listening modes for Ubuntu (watches librepods status.json)
-Exec=${BIN}/ubupods-indicator
-Icon=audio-headphones
-Terminal=false
-Categories=Utility;
-X-GNOME-Autostart-enabled=true
-DESKTOP
-echo "  autostart: ~/.config/autostart/ubupods-indicator.desktop"
-
-# try to start it now (non-fatal if no tray host)
-if command -v ubupods-indicator >/dev/null 2>&1; then
-  if [ -z "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]; then
-    echo "  no DISPLAY/WAYLAND_DISPLAY — indicator not started (will autostart on next login)."
-  else
-    # kill old instance if running
-    pkill -f ubupods-indicator.py 2>/dev/null || true
-    nohup ubupods-indicator >/tmp/ubupods-indicator.log 2>&1 &
-    echo "  indicator started (log: /tmp/ubupods-indicator.log)"
-  fi
+if ! systemctl --user is-active --quiet librepods.service; then
+  echo "librepods failed — check journalctl --user -u librepods.service" >&2
+  exit 1
 fi
+
+"$ROOT/scripts/install-indicator.sh"
 
 # --- 6) optional GNOME extension ---
 if [ -d "$ROOT/gnome-extension" ] && [ -f "$ROOT/gnome-extension/extension.js" ]; then

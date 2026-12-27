@@ -6,19 +6,17 @@ DAEMON="$ROOT/daemon"
 BUILD="$DAEMON/build"
 PREFIX="${HOME}/.local"
 
-if [ ! -f "$DAEMON/CMakeLists.txt" ]; then
-  echo "daemon/CMakeLists.txt missing — fetching from upstream..." >&2
-  TMP="$(mktemp -d)"
-  trap 'rm -rf "$TMP"' EXIT
-  git clone --depth 1 https://github.com/thisisgm/omarchy-pods.git "$TMP/omarchy-pods"
-  rm -rf "$DAEMON"
-  cp -a "$TMP/omarchy-pods/daemon" "$ROOT/daemon"
-  rm -rf "$TMP"
-  trap - EXIT
+if [[ $EUID == 0 ]]; then
+  echo "Run this installer as your desktop user, without sudo." >&2
+  exit 1
+fi
+if [[ ! -f "$DAEMON/CMakeLists.txt" ]]; then
+  echo "Missing daemon/CMakeLists.txt. Restore the bundled daemon from this checkout before installing." >&2
+  exit 1
 fi
 
 # apt deps check (non-fatal if already installed)
-for p in cmake ninja-build pkg-config libssl-dev libpulse-dev qt6-base-dev qt6-connectivity-dev qt6-declarative-dev qt6-tools-dev; do
+for p in build-essential cmake ninja-build pkg-config libssl-dev libpulse-dev qt6-base-dev qt6-connectivity-dev qt6-declarative-dev qt6-tools-dev; do
   if ! dpkg -s "$p" >/dev/null 2>&1; then
     echo "missing $p — run: sudo apt install $p" >&2
   fi
