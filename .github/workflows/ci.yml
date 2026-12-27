@@ -16,3 +16,7 @@ jobs:
       - run: cmake -S daemon -B build -G Ninja -DBUILD_TESTING=ON
       - run: cmake --build build --parallel 2
       - run: ctest --test-dir build --output-on-failure --no-tests=error
+      - run: |
+          cmake --install build --prefix "$RUNNER_TEMP/stage"
+          test -x "$RUNNER_TEMP/stage/bin/librepods-ctl"
+          test -f "$RUNNER_TEMP/stage/share/systemd/user/librepods.service"

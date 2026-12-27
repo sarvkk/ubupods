@@ -41,26 +41,21 @@ For the tray you also need gir1.2-ayatanaappindicator3-0.1, python3-gi and pytho
 ## Quick install
 
 ```bash
-git clone https://github.com/<you>/ubupods.git
+git clone https://github.com/sarvkk/ubupods.git
 cd ubupods
 ./setup.sh
 ```
 
 What that script does, step by step:
 
-It runs `sudo apt update` and installs anything missing. It checks if `daemon/CMakeLists.txt` exists and if not it clones `thisisgm/omarchy-pods` to a temp dir to copy the daemon. Then it builds with cmake and ninja and installs to `~/.local`. After that it does `systemctl --user daemon-reload` and `enable --now librepods.service`. The service is bound to `graphical-session.target` so it comes back after reboot. Then it drops the indicator to `~/.local/bin/ubupods-indicator` and adds an autostart file at `~/.config/autostart/ubupods-indicator.desktop`. It will ask if you also want the GNOME extension.
+Run setup as your desktop user. It uses sudo for missing packages and builds the bundled daemon without downloading or replacing its sources. CMake installs the binaries to `~/.local`. After that it does `systemctl --user daemon-reload` and `enable --now librepods.service`. The service is bound to `graphical-session.target` so it comes back after reboot. Then it drops the indicator to `~/.local/bin/ubupods-indicator` and adds an autostart file at `~/.config/autostart/ubupods-indicator.desktop`. It will ask if you also want the GNOME extension.
 
 When it is done, pair your AirPods. The icon stays hidden until they connect. That matches upstream `hideWhenDisconnected`.
 
 ### If you want to build the daemon by hand
 
 ```bash
-sudo apt install cmake ninja-build qt6-base-dev qt6-connectivity-dev qt6-declarative-dev qt6-tools-dev pkg-config libpulse-dev libssl-dev
-
-if [ ! -f daemon/CMakeLists.txt ]; then
-  git clone --depth 1 https://github.com/thisisgm/omarchy-pods /tmp/omarchy-pods
-  cp -a /tmp/omarchy-pods/daemon ./daemon
-fi
+sudo apt install build-essential cmake ninja-build qt6-base-dev qt6-connectivity-dev qt6-declarative-dev qt6-tools-dev pkg-config libpulse-dev libssl-dev
 
 cmake -S daemon -B daemon/build -G Ninja -DBUILD_TESTING=OFF
 cmake --build daemon/build
@@ -124,15 +119,20 @@ busctl call org.bluez /org/bluez/hci0/dev_<MAC> org.bluez.Device1 ConnectProfile
 ./uninstall.sh
 ```
 
-Or by hand:
+Pairing data is kept unless you explicitly opt into removal.
+
+## Development
+
+Run these checks from the repository root after installing the build dependencies above.
 
 ```bash
-systemctl --user disable --now librepods.service
-xargs rm -f < daemon/build/install_manifest.txt 2>/dev/null || rm -f ~/.local/bin/librepods ~/.local/bin/librepods-ctl
-rm -rf ~/.config/AirPodsTrayApp ~/.local/state/librepods
-rm -f ~/.local/bin/ubupods-indicator ~/.config/autostart/ubupods-indicator.desktop
-rm -rf ~/.local/share/gnome-shell/extensions/ubupods@ubupods
+python3 -m compileall -q indicator
+cmake -S daemon -B daemon/build -G Ninja -DBUILD_TESTING=ON
+cmake --build daemon/build
+ctest --test-dir daemon/build --output-on-failure
 ```
+
+Include your Ubuntu version, AirPods model and steps to reproduce in bug reports. Redact Bluetooth addresses, serial numbers and pairing keys from logs.
 
 ## Credits
 

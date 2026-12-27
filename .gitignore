@@ -10,3 +10,4 @@ __pycache__/
 *.log
 indicator/__pycache__/
 *.shell-extension.zip
+!daemon/assets/me.kavishdevar.librepods.desktop

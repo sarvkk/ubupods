@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=LibrePods
+Comment=Manage AirPods settings
+Exec=librepods
+Icon=librepods
+Terminal=false
+Categories=Utility;
