@@ -10,10 +10,12 @@ jobs:
       - run: |
           for script in *.sh scripts/*.sh; do bash -n "$script"; done
           python3 -m compileall -q indicator
+          node --input-type=module --check < gnome-extension/extension.js
           bash tests/install-indicator.sh
       - run: |
           sudo apt-get update
-          sudo apt-get install -y ninja-build qt6-base-dev qt6-connectivity-dev qt6-declarative-dev qt6-tools-dev libpulse-dev libssl-dev
+          sudo apt-get install -y ninja-build qt6-base-dev qt6-connectivity-dev qt6-declarative-dev qt6-tools-dev libpulse-dev libssl-dev python3-gi gir1.2-gtk-3.0 xvfb xauth
+      - run: xvfb-run -a /usr/bin/python3 tests/test_menu.py
       - run: cmake -S daemon -B build -G Ninja -DBUILD_TESTING=ON
       - run: cmake --build build --parallel 2
       - run: ctest --test-dir build --output-on-failure --no-tests=error
