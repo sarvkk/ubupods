@@ -16,7 +16,7 @@ import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 const NOISE_OFF=0, NOISE_ANC=1, NOISE_TRANSPARENCY=2, NOISE_ADAPTIVE=3;
 const LID_OPEN=0, LID_CLOSED=1, LID_UNKNOWN=2;
 const EAR_PAUSE_ONE_OUT=0, EAR_PAUSE_BOTH_OUT=1, EAR_DISABLED=2;
-const SUPPORTED_SCHEMA=1, LEVEL_UNKNOWN=-1, NOISE_UNKNOWN=-1, EAR_BEHAVIOR_COUNT=3;
+const SUPPORTED_SCHEMA=1, LEVEL_UNKNOWN=-1, NOISE_UNKNOWN=-1;
 function intOr(v,f){let n=parseInt(v,10);return Number.isFinite(n)?n:f}
 function boolOr(v,f){return v===undefined?f:v===true}
 function defaultPod(){return{level:LEVEL_UNKNOWN,charging:false,inEar:false}}
@@ -242,28 +242,16 @@ class UbupodsIndicator extends PanelMenu.Button {
     _topBarState(){
         let hasBattery=this._hasBattery();
         let hasAirPods=this._daemonReachable && this._connected;
-        let levels=[], charging=false, low=false;
-        if(hasAirPods){
-            if(this._isHeadset){
-                if(this._headset.level!==LEVEL_UNKNOWN) levels.push(this._headset.level);
-                charging=this._headset.charging;
-                low=this._headset.level!==LEVEL_UNKNOWN && this._headset.level<=20 && !this._headset.charging;
-            }else{
-                for(let pod of [this._left,this._right]){
-                    if(pod.level!==LEVEL_UNKNOWN) levels.push(pod.level);
-                    if(pod.charging) charging=true;
-                    if(pod.level!==LEVEL_UNKNOWN && pod.level<=20 && !pod.charging) low=true;
-                }
-            }
-        }else if(hasBattery){
-            if(this._isHeadset){ if(this._headset.level!==LEVEL_UNKNOWN) levels.push(this._headset.level); }
-            else{
-                for(let pod of [this._left,this._right]) if(pod.level!==LEVEL_UNKNOWN) levels.push(pod.level);
-                if(!levels.length && this._caseBat.level!==LEVEL_UNKNOWN) levels.push(this._caseBat.level);
-            }
-        }
-        let level = levels.length ? Math.min(...levels) : LEVEL_UNKNOWN;
-        return {hasBattery, hasAirPods, level, charging, low};
+        // Pair the status colour with the reading it describes.
+        const parts = this._isHeadset ? [['', this._headset]]
+            : [['L ', this._left], ['R ', this._right]];
+        const known = parts.filter(([, pod]) => pod.level !== LEVEL_UNKNOWN);
+        if (!known.length && !this._isHeadset && this._caseBat.level !== LEVEL_UNKNOWN)
+            known.push(['Case ', this._caseBat]);
+        known.sort(([, a], [, b]) => a.level - b.level || Number(a.charging) - Number(b.charging));
+        const [prefix, pod] = known[0] ?? ['', defaultPod()];
+        const low = pod.level !== LEVEL_UNKNOWN && pod.level <= 20 && !pod.charging;
+        return {hasBattery, hasAirPods, level: pod.level, prefix, charging: pod.charging, low};
     }
 
     _addCard(child){
@@ -315,7 +303,7 @@ class UbupodsIndicator extends PanelMenu.Button {
         let frac=level===LEVEL_UNKNOWN?0:Math.max(0,Math.min(100,level))/100;
         let track=new St.BoxLayout({vertical:false, style_class:'ubupods-bar-track', y_align:Clutter.ActorAlign.CENTER});
         let width=level===LEVEL_UNKNOWN?0:Math.max(2, Math.round(104*frac));
-        if(level!==LEVEL_UNKNOWN){
+        if(frac > 0){
             let fill=new St.Widget({style_class:`ubupods-bar-fill ubupods-bar-${tone}`, style:`width: ${width}px;`});
             track.add_child(fill);
         }
@@ -342,7 +330,7 @@ class UbupodsIndicator extends PanelMenu.Button {
         this._label.remove_style_class_name('ubupods-label-low');
         this._label.remove_style_class_name('ubupods-label-charging');
         if(top.level!==LEVEL_UNKNOWN){
-            this._label.text=levelText(top.level);
+            this._label.text=top.prefix + levelText(top.level) + (top.charging ? ' ⚡' : '');
             if(top.charging) this._label.add_style_class_name('ubupods-label-charging');
             if(top.low) this._label.add_style_class_name('ubupods-label-low');
         }else if(top.hasAirPods){
@@ -365,11 +353,11 @@ class UbupodsIndicator extends PanelMenu.Button {
             child:new St.Icon({icon_name:hdrIcon, icon_size:22, style_class:'ubupods-badge-icon'}),
         }));
         let hdrText=new St.BoxLayout({vertical:true, x_expand:true, y_align:Clutter.ActorAlign.CENTER});
-        let titleText=this._modelName||this._deviceName|| (this._schemaUnsupported?'Unsupported schema': this._daemonReachable?'AirPods':'librepods is not running');
+        let titleText=this._deviceName||this._modelName|| (this._schemaUnsupported?'Unsupported schema': this._daemonReachable?'AirPods':'librepods is not running');
         hdrText.add_child(new St.Label({text:titleText, style_class:'ubupods-title', x_align:Clutter.ActorAlign.START}));
         let subBits=[];
-        if(this._deviceName && this._deviceName!==titleText) subBits.push(this._deviceName);
-        if(this._daemonReachable) subBits.push(this._connected?'Connected':'Disconnected');
+        if(this._modelName && this._modelName!==titleText) subBits.push(this._modelName);
+        if(this._daemonReachable) subBits.push(this._connected?'Connected':(hasBattery?'Nearby':'Disconnected'));
         else subBits.push('Daemon offline');
         let subRow=new St.BoxLayout({vertical:false, y_align:Clutter.ActorAlign.CENTER, style_class:'ubupods-sub-row'});
         subRow.add_child(new St.Widget({style_class:`ubupods-dot${hasAirPods?' ubupods-dot-on':''}`, y_align:Clutter.ActorAlign.CENTER}));
@@ -439,11 +427,11 @@ class UbupodsIndicator extends PanelMenu.Button {
                 let box=new St.BoxLayout({vertical:false, x_expand:true, y_align:Clutter.ActorAlign.CENTER, style_class:'ubupods-adaptive-box'});
                 box.add_child(new St.Icon({icon_name:'audio-volume-medium-symbolic', icon_size:16, style_class:'ubupods-row-icon'}));
                 box.add_child(new St.Label({text:'Adaptive level', style_class:'ubupods-row-title', x_expand:true, x_align:Clutter.ActorAlign.START}));
-                let dec=new St.Button({label:'−', style_class:'ubupods-step-btn', can_focus:false, reactive:!this._busy});
+                let dec=new St.Button({label:'−', style_class:'ubupods-step-btn', accessible_name:'Decrease adaptive level by 5%', can_focus:true, reactive:!this._busy && this._adaptive > 0});
                 dec.connect('clicked', ()=>this._send(`adaptive:${Math.max(0,this._adaptive-5)}`,'adaptiveNoiseLevel',Math.max(0,this._adaptive-5)));
                 box.add_child(dec);
                 box.add_child(new St.Label({text:`${this._adaptive}%`, style_class:'ubupods-adaptive-value'}));
-                let inc=new St.Button({label:'+', style_class:'ubupods-step-btn', can_focus:false, reactive:!this._busy});
+                let inc=new St.Button({label:'+', style_class:'ubupods-step-btn', accessible_name:'Increase adaptive level by 5%', can_focus:true, reactive:!this._busy && this._adaptive < 100});
                 inc.connect('clicked', ()=>this._send(`adaptive:${Math.min(100,this._adaptive+5)}`,'adaptiveNoiseLevel',Math.min(100,this._adaptive+5)));
                 box.add_child(inc);
                 row.add_child(box);
@@ -467,32 +455,17 @@ class UbupodsIndicator extends PanelMenu.Button {
 
         // ----- ear detection -----
         if(hasAirPods){
-            let earIcons={
-                [EAR_PAUSE_ONE_OUT]:'media-playback-pause-symbolic',
-                [EAR_PAUSE_BOTH_OUT]:'media-playback-stop-symbolic',
-                [EAR_DISABLED]:'media-playback-start-symbolic',
-            };
-            this._addSectionTitle('EAR DETECTION');
-            this._addActionRow({
-                iconName:earIcons[this._ear]||'media-playback-pause-symbolic',
-                title:'When buds come out',
-                subtitle:earDetectionName(this._ear),
-                onClick:()=>this._send(earDetectionVerb((this._ear+1)%EAR_BEHAVIOR_COUNT),'earDetectionBehavior',(this._ear+1)%EAR_BEHAVIOR_COUNT),
-                sensitive:!this._busy,
-            });
-        }
-
-        // ----- footer -----
-        if(modesVisible){
-            this._addSectionTitle('QUICK ACTIONS');
-            this._addActionRow({
-                iconName:'media-playlist-shuffle-symbolic',
-                title:'Cycle listening mode',
-                subtitle:'Or right-click the top bar icon',
-                onClick:()=>this._cycleNoise(),
-                sensitive:!this._busy,
-                styleClass:'ubupods-footer-row',
-            });
+            const earMenu = new PopupMenu.PopupSubMenuMenuItem(
+                'Ear detection · ' + earDetectionName(this._ear));
+            earMenu.setSensitive(!this._busy);
+            for (const mode of [EAR_PAUSE_ONE_OUT, EAR_PAUSE_BOTH_OUT, EAR_DISABLED]) {
+                const option = new PopupMenu.PopupMenuItem(earDetectionName(mode));
+                if (mode === this._ear)
+                    option.setOrnament(PopupMenu.Ornament.CHECK);
+                option.connect('activate', () => this._send(earDetectionVerb(mode), 'earDetectionBehavior', mode));
+                earMenu.menu.addMenuItem(option);
+            }
+            this.menu.addMenuItem(earMenu);
         }
     }
 
