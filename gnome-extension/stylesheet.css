@@ -21,7 +21,7 @@
 .ubupods-card {
     min-width: 288px;
     margin: 4px 8px;
-    padding: 12px 14px;
+    padding: 14px 16px;
     border-radius: 12px;
     background-color: rgba(255, 255, 255, 0.06);
 }
@@ -30,7 +30,7 @@
     width: 40px;
     height: 40px;
     border-radius: 20px;
-    background-color: rgba(120, 174, 237, 0.18);
+    background-color: rgba(73, 191, 177, 0.18);
 }
 
 .ubupods-badge-off {
@@ -38,7 +38,7 @@
 }
 
 .ubupods-badge-icon {
-    color: #78aeed;
+    color: #74d9ce;
 }
 
 .ubupods-badge-off .ubupods-badge-icon {
@@ -51,12 +51,12 @@
 }
 
 .ubupods-subtitle {
-    color: rgba(255, 255, 255, 0.62);
+    color: rgba(255, 255, 255, 0.8);
     font-size: 0.88em;
 }
 
 .ubupods-small {
-    font-size: 0.78em;
+    font-size: 0.88em;
 }
 
 .ubupods-dot {
@@ -75,8 +75,8 @@
 }
 
 .ubupods-section-title {
-    color: rgba(255, 255, 255, 0.48);
-    font-size: 0.72em;
+    color: rgba(255, 255, 255, 0.76);
+    font-size: 0.82em;
     font-weight: 700;
 }
 
@@ -98,11 +98,11 @@
 
 .ubupods-batt-row {
     spacing: 10px;
-    min-height: 28px;
+    min-height: 34px;
 }
 
 .ubupods-batt-icon-normal {
-    color: #78aeed;
+    color: #74d9ce;
 }
 
 .ubupods-batt-icon-charging {
@@ -123,19 +123,19 @@
 
 .ubupods-bar-track {
     width: 104px;
-    height: 6px;
-    border-radius: 3px;
+    height: 8px;
+    border-radius: 4px;
     background-color: rgba(255, 255, 255, 0.14);
 }
 
 .ubupods-bar-fill {
-    height: 6px;
-    border-radius: 3px;
-    background-color: #78aeed;
+    height: 8px;
+    border-radius: 4px;
+    background-color: #74d9ce;
 }
 
 .ubupods-bar-normal {
-    background-color: #78aeed;
+    background-color: #74d9ce;
 }
 
 .ubupods-bar-charging {
@@ -170,7 +170,7 @@
 }
 
 .ubupods-row-active {
-    background-color: rgba(120, 174, 237, 0.2);
+    background-color: rgba(73, 191, 177, 0.2);
 }
 
 .ubupods-row-icon {
@@ -178,7 +178,7 @@
 }
 
 .ubupods-row-icon-active {
-    color: #78aeed;
+    color: #74d9ce;
 }
 
 .ubupods-row-title {
@@ -186,7 +186,7 @@
 }
 
 .ubupods-check {
-    color: #78aeed;
+    color: #74d9ce;
 }
 
 .ubupods-adaptive-row {
@@ -217,7 +217,7 @@
 }
 
 .ubupods-step-btn:active {
-    background-color: rgba(120, 174, 237, 0.35);
+    background-color: rgba(73, 191, 177, 0.35);
 }
 
 .ubupods-refresh-btn {
@@ -235,7 +235,7 @@
 }
 
 .ubupods-refresh-btn:active {
-    background-color: rgba(120, 174, 237, 0.35);
+    background-color: rgba(73, 191, 177, 0.35);
 }
 
 .ubupods-switch {
@@ -246,4 +246,8 @@
 
 .ubupods-error-row {
     color: #f66151;
+}
+
+.ubupods-step-btn:focus, .ubupods-refresh-btn:focus {
+    box-shadow: inset 0 0 0 2px #74d9ce;
 }

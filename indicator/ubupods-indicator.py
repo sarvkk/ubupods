@@ -11,6 +11,7 @@ Watches the same status.json as the Omarchy widget, calls the same librepods-ctl
 """
 
 import os
+from html import escape
 import sys
 import json
 import threading
@@ -115,39 +116,26 @@ def tray_icon_name(has_airpods: bool, has_battery: bool, low: bool, charging: bo
     # Yaru has good symbolic headphones; keep it simple and let the label carry battery
     if not has_airpods and not has_battery:
         return "audio-headphones-symbolic"
-    if low and not charging:
+    if low:
         return "battery-caution-symbolic"
     if charging:
         return "audio-headphones-symbolic"
     return "audio-headphones-symbolic"
 
-def level_color(level: int, charging: bool) -> str:
-    if level == Model.LEVEL_UNKNOWN:
-        return "#77767b"
-    if charging:
-        return "#26a269"  # Yaru green
-    if level <= 15:
-        return "#e01b24"  # Yaru red
-    if level <= 25:
-        return "#cd9309"  # amber
-    return "#2e3436"
-
 def markup_battery(label: str, level: int, charging: bool, meta: str) -> str:
-    lvl = Model.level_text(level)
-    col = level_color(level, charging)
-    # Left side label dim, percent bold with color, meta tiny dim
-    meta_part = f'  <span size="small" foreground="#77767b">{meta}</span>' if meta else ""
-    charging_glyph = " ⚡" if charging else ""
-    return f'<span foreground="#5e5c64" size="small">{label}</span>  <span weight="bold" foreground="{col}">{lvl}{charging_glyph}</span>{meta_part}'
+    value = Model.level_text(level) if level != Model.LEVEL_UNKNOWN else "Unavailable"
+    details = [meta] if meta else []
+    if charging and "Charging" not in details:
+        details.append("Charging")
+    elif not charging and 0 <= level <= 20:
+        details.append("Low")
+    suffix = "  ·  " + " · ".join(details) if details else ""
+    return f"{label}   <b>{value}</b>{escape(suffix)}"
 
-def markup_header(text: str) -> str:
-    return f'<span size="small" weight="bold" foreground="#5e5c64" letter_spacing="800">{text}</span>'
 
 def markup_section(text: str) -> str:
-    # small caps feel like Omarchy's panel headers without shouting
-    return f'<span size="small" weight="bold" foreground="#77767b" letter_spacing="600">{text}</span>'
+    return f'<span size="small" weight="bold" letter_spacing="600">{text.upper()}</span>'
 
-# -----------------------------------------------------------------------
 
 class UbupodsIndicator:
     def __init__(self):
@@ -160,15 +148,17 @@ class UbupodsIndicator:
 
         # try to load a tiny CSS tweak for when the menu is rendered as Gtk (not Shell)
         try:
+            from gi.repository import Gdk
             css = b"""
             menu { padding: 6px; }
             menuitem { padding: 6px 12px; border-radius: 6px; }
+            menuitem:disabled { color: alpha(@theme_fg_color, 0.85); }
             separator { margin: 6px 8px; }
             """
             prov = Gtk.CssProvider()
             prov.load_from_data(css)
             Gtk.StyleContext.add_provider_for_screen(
-                __import__("gi.repository.Gdk", fromlist=["Gdk"]).Gdk.Screen.get_default(),
+                Gdk.Screen.get_default(),
                 prov, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
             )
         except Exception:
@@ -484,56 +474,31 @@ class UbupodsIndicator:
         self.menu.append(item)
         return item
 
-    def _add_check(self, label_markup, icon_name, active, callback):
-        item = Gtk.CheckMenuItem()
-        # CheckMenuItem already has toggle, we add icon via Box because set_image is on ImageMenuItem only
-        # So we fake it: put a Box with Image + Label as child
-        box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
-        if icon_name:
-            img = Gtk.Image.new_from_icon_name(icon_name, Gtk.IconSize.MENU)
-            box.pack_start(img, False, False, 0)
-        lbl = Gtk.Label()
-        lbl.set_markup(label_markup)
-        lbl.set_halign(Gtk.Align.START)
-        box.pack_start(lbl, True, True, 0)
-        # CheckMenuItem expects a child, replace it
-        for ch in item.get_children():
-            item.remove(ch)
-        item.add(box)
-        item.set_active(bool(active))
+    def _choice(self, menu, label, active, callback, radio=False):
+        # Native labels survive export through DBusMenu. Draw radio indicators
+        # without GTK auto-selecting the first mode while status is unknown.
+        item = Gtk.CheckMenuItem.new_with_label(label)
+        item.set_draw_as_radio(radio)
+        item.set_active(active)
         item.set_sensitive(not self._busy)
-        # avoid loop when we rebuild and set_active triggers toggled
-        item.connect("toggled", lambda w: callback(w.get_active()) if w.get_active() != active else None)
-        item.show_all()
-        self.menu.append(item)
+        def activate(widget):
+            if radio and not widget.get_active():
+                with widget.handler_block(handler):
+                    widget.set_active(True)
+                return
+            callback(widget.get_active())
+
+        handler = item.connect("activate", activate)
+        menu.append(item)
         return item
 
-    def _add_radio(self, group, label_markup, icon_name, active, callback):
-        # Radio gives us the exclusive dot, better than manual check glyph
-        item = Gtk.RadioMenuItem.new_with_label(group, "")
-        # replace label with markup + icon via Box
-        box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
-        if icon_name:
-            img = Gtk.Image.new_from_icon_name(icon_name, Gtk.IconSize.MENU)
-            box.pack_start(img, False, False, 0)
-        lbl = Gtk.Label()
-        lbl.set_markup(label_markup)
-        lbl.set_halign(Gtk.Align.START)
-        box.pack_start(lbl, True, True, 0)
-        for ch in item.get_children():
-            item.remove(ch)
-        item.add(box)
-        item.set_active(bool(active))
+    def _submenu(self, title):
+        item = Gtk.MenuItem.new_with_label(title)
+        sub = Gtk.Menu()
+        item.set_submenu(sub)
         item.set_sensitive(not self._busy)
-        if len(group) == 0:
-            group.append(item)
-        else:
-            # first item is group leader, others join it
-            pass
-        item.connect("toggled", lambda w: callback() if w.get_active() else None)
-        item.show_all()
         self.menu.append(item)
-        return item
+        return sub
 
     def _add_header(self, markup):
         item = Gtk.MenuItem()
@@ -554,6 +519,17 @@ class UbupodsIndicator:
 
     # --- main rebuild -----------------------------------------------
     def _rebuild_menu(self):
+        # Preserve keyboard focus and open submenus across identical status polls.
+        signature = (
+            self.hide_when_disconnected, self.daemon_reachable, self.has_airpods, self.has_battery,
+            self.connected, self.device_name, self.model_name, self.is_headset, self.lid_state,
+            tuple(tuple(p.items()) for p in (self.left, self.right, self.case_bat, self.headset)),
+            tuple(self.available_modes()), self.noise_mode, self.adaptive_level,
+            self.supports_ca, self.ca, self.supports_onebud, self.onebud, self.ear_behavior,
+            self._busy, self.schema_unsupported, self.last_error, self.action_status,
+        )
+        if signature == getattr(self, "_menu_signature", None):
+            return
         visible = (not self.hide_when_disconnected) or self.has_airpods or self.has_battery
         try:
             self.indicator.set_status(
@@ -576,106 +552,47 @@ class UbupodsIndicator:
             icon = tray_icon_name(self.has_airpods, self.has_battery, low, charging_any)
             self.indicator.set_icon_full(icon, "AirPods")
             # attention icon for low battery when not charging
-            if low and not charging_any and self.has_airpods:
+            if low and self.has_airpods:
                 self.indicator.set_status(AppIndicator.IndicatorStatus.ATTENTION)
 
-            if self.has_airpods:
-                if self.is_headset:
-                    bat = Model.level_text(self.headset["level"])
-                    # bolt when charging, keep label to just the number
-                    if self.headset["charging"] and bat != "--":
-                        bat += " ⚡"
-                    label = bat
-                else:
-                    l = Model.level_text(self.left["level"])
-                    r = Model.level_text(self.right["level"])
-                    # show just percentages, no name — compact but still distinguish L/R
-                    l_disp = l + ("⚡" if self.left["charging"] and l != "--" else "")
-                    r_disp = r + ("⚡" if self.right["charging"] and r != "--" else "")
-                    if l == "--" and r == "--":
-                        label = "--"
-                    elif l == "--":
-                        label = r_disp
-                    elif r == "--":
-                        label = l_disp
-                    else:
-                        label = f"L {l_disp}  R {r_disp}"
-                self.indicator.set_label(label, "")
-            elif self.has_battery:
-                # BLE still reports while not connected (case open) — show what we have
-                if self.is_headset:
-                    bat = Model.level_text(self.headset["level"])
-                    label = bat if bat != "--" else ""
-                else:
-                    l = Model.level_text(self.left["level"])
-                    r = Model.level_text(self.right["level"])
-                    if l == "--" and r == "--":
-                        label = ""
-                    elif l == "--":
-                        label = r
-                    elif r == "--":
-                        label = l
-                    else:
-                        label = f"L {l}  R {r}"
-                self.indicator.set_label(label, "")
-            elif not self.daemon_reachable:
-                self.indicator.set_label("", "")
+            def reading(prefix, pod):
+                if pod["level"] == Model.LEVEL_UNKNOWN:
+                    return ""
+                return prefix + Model.level_text(pod["level"]) + ("⚡" if pod["charging"] else "")
+
+            if self.is_headset:
+                label = reading("", self.headset)
             else:
-                self.indicator.set_label("", "")
+                label = "  ".join(filter(None, [reading("L ", self.left), reading("R ", self.right)]))
+                if not label:
+                    label = reading("Case ", self.case_bat)
+            self.indicator.set_label(label if self.has_battery else "", "")
         except Exception:
             pass
 
         for ch in self.menu.get_children():
             self.menu.remove(ch)
 
-        # ----- header — feels like the Omarchy hero but in menu form -----
-        if self.model_name or self.device_name:
-            hdr = self.model_name or self.device_name
-            # pick an icon that matches the hardware
-            if self.is_headset:
-                hdr_icon = "audio-headset-symbolic"
-            elif self.is_pro_series:
-                hdr_icon = "audio-headphones-symbolic"
-            else:
-                hdr_icon = "audio-headphones-symbolic"
-            # status dot via color in markup: green when connected, amber otherwise
-            dot_col = "#26a269" if self.has_airpods else "#77767b"
-            body = Model.device_name if hasattr(Model, "device_name") else ""
-            # show a tiny colored dot plus title
-            self._add_item(
-                f'<span foreground="{dot_col}">●</span>  <span weight="bold" size="11000">{hdr}</span>',
-                icon_name=hdr_icon, sensitive=False
-            )
-            if self.has_airpods:
-                # second line: which pods are in ear / charging
-                meta_bits = []
-                if not self.is_headset:
-                    if self.left["inEar"] or self.right["inEar"]:
-                        meta_bits.append("in ear")
-                    if self.left["charging"] or self.right["charging"] or self.case_bat["charging"]:
-                        meta_bits.append("charging")
-                if meta_bits:
-                    self._add_header(f'<span size="small" foreground="#77767b">{"  •  ".join(meta_bits)}</span>')
-        elif self.schema_unsupported:
-            self._add_item('<span weight="bold">Unsupported status schema</span>', icon_name="dialog-warning-symbolic", sensitive=False)
+        title = (self.device_name or self.model_name) if self.has_airpods or self.has_battery else ""
+        title = title or "AirPods"
+        if self.schema_unsupported:
+            status = "Update required"
         elif not self.daemon_reachable:
-            self._add_item('<span weight="bold">librepods is not running</span>', icon_name="dialog-warning-symbolic", sensitive=False)
-        elif not self.connected:
-            self._add_item('<span weight="bold">Not connected</span>', icon_name="bluetooth-disabled-symbolic", sensitive=False)
+            status = "Service offline"
+        elif self.has_airpods:
+            status = "Connected"
         else:
-            self._add_item('<span weight="bold">AirPods</span>', icon_name="audio-headphones-symbolic", sensitive=False)
-
-        if self.action_status:
-            self._add_item(f'<span foreground="#e01b24">⚠  {self.action_status}</span>', icon_name="dialog-warning-symbolic", sensitive=False)
-        elif self.last_error and self.daemon_reachable:
-            self._add_item(f'<span foreground="#e01b24">⚠  {self.last_error}</span>', icon_name="dialog-warning-symbolic", sensitive=False)
-        if self.schema_unsupported and self.last_error:
-            self._add_header(f'<span size="small" foreground="#77767b">{self.last_error}</span>')
-
-        if not self.daemon_reachable:
-            self._add_header('<span size="small" foreground="#77767b">Start it:  systemctl --user start librepods.service</span>')
-        elif self.daemon_reachable and not self.connected and self.has_battery:
-            self._add_header('<span size="small" foreground="#77767b">Open the case or put buds in ear</span>')
+            status = "Nearby" if self.has_battery else "Disconnected"
+        self._add_item(f"<b>{escape(title)}</b>  ·  {status}",
+                       icon_name="audio-headset-symbolic" if self.is_headset else "audio-headphones-symbolic",
+                       sensitive=False)
+        error = self.action_status or self.last_error
+        if error:
+            self._add_item(escape(error), icon_name="dialog-warning-symbolic", sensitive=False)
+        if not self.daemon_reachable and not self.schema_unsupported:
+            self._add_header("Run systemctl --user start librepods.service")
+        elif not self.connected and not self.schema_unsupported:
+            self._add_header("Connect in Bluetooth settings to change controls")
 
         # ----- battery — now with icons and color, not just numbers -----
         if self.has_battery:
@@ -712,136 +629,40 @@ class UbupodsIndicator:
         if modes_visible:
             self._add_sep()
             self._add_header(markup_section("Listening mode"))
-            # icon map — keep it simple, Yaru doesn't have ANC glyphs
-            icon_map = {
-                Model.NOISE_OFF: "audio-volume-muted-symbolic",
-                Model.NOISE_TRANSPARENCY: "audio-volume-low-symbolic",
-                Model.NOISE_ADAPTIVE: "audio-volume-medium-symbolic",
-                Model.NOISE_ANC: "audio-volume-high-symbolic",
-            }
-            group = []
-            for m in modes:
-                name = Model.noise_mode_name(m)
-                active = (m == self.noise_mode)
-                icon = icon_map.get(m, "audio-volume-medium-symbolic")
-                # markup: active in white, inactive dimmed
-                if active:
-                    mk = f'<span weight="bold">{name}</span>'
-                else:
-                    mk = f'<span foreground="#5e5c64">{name}</span>'
-                # capture m correctly
-                def make_cb(mm):
-                    return lambda: self.set_noise_mode(mm)
-                # Radio gives exclusive selection and shell draws the dot
-                if active:
-                    # first active will be the group's selected
-                    pass
-                item = Gtk.RadioMenuItem.new_with_label(group, "")
-                # replace child with our markup + icon
-                box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
-                img = Gtk.Image.new_from_icon_name(icon, Gtk.IconSize.MENU)
-                box.pack_start(img, False, False, 0)
-                lbl = Gtk.Label()
-                lbl.set_markup(mk)
-                lbl.set_halign(Gtk.Align.START)
-                box.pack_start(lbl, True, True, 0)
-                for ch in item.get_children():
-                    item.remove(ch)
-                item.add(box)
-                item.set_active(bool(active))
-                item.set_sensitive(not self._busy)
-                if not group:
-                    group.append(item)
-                # need to keep group reference
-                if len(group) == 1 and group[0] != item:
-                    # join group — GTK radio group is a list, first is leader
-                    # We cheated above, actually need to set group properly:
-                    # Simpler: create all with new_with_label([],"") and let GTK handle
-                    pass
-                item.connect("toggled", lambda w, mm=m: self.set_noise_mode(mm) if w.get_active() else None)
-                item.show_all()
-                self.menu.append(item)
-                # update group for next iteration — GTK's radio group is internal, we keep leader
-                if not group:
-                    group.append(item)
+            for mode in modes:
+                self._choice(self.menu, Model.noise_mode_name(mode), mode == self.noise_mode,
+                             lambda _, m=mode: self.set_noise_mode(m), radio=True)
 
             if self.supports_adaptive and self.noise_mode == Model.NOISE_ADAPTIVE:
-                lvl = self.adaptive_level
-                col = level_color(lvl, False)
-                self._add_header(f'<span size="small" foreground="#77767b">Adaptive level  </span><span weight="bold" foreground="{col}">{lvl}%</span>')
-                # quick presets as a submenu — less clutter than four separate rows
-                sub = Gtk.Menu()
-                for preset in [0, 25, 50, 75, 100]:
-                    mk = f'{preset}%' + ('  <span foreground="#26a269">●</span>' if preset == lvl else '')
-                    it = Gtk.MenuItem()
-                    lbl = Gtk.Label()
-                    lbl.set_markup(mk)
-                    lbl.set_halign(Gtk.Align.START)
-                    it.add(lbl)
-                    it.connect("activate", lambda _, v=preset: self.set_adaptive_level(v))
-                    it.show_all()
-                    sub.append(it)
-                # add +/- as direct items plus the submenu
-                self._add_item(f'<span foreground="#5e5c64">Decrease</span>  <span weight="bold">−5%</span>', icon_name="list-remove-symbolic", callback=lambda: self.set_adaptive_level(self.adaptive_level - 5))
-                self._add_item(f'<span foreground="#5e5c64">Increase</span>  <span weight="bold">+5%</span>', icon_name="list-add-symbolic", callback=lambda: self.set_adaptive_level(self.adaptive_level + 5))
-                # attach submenu to a parent item
-                parent = Gtk.MenuItem(label=f"Presets  ({lvl}%)")
-                parent.set_submenu(sub)
-                parent.show_all()
-                self.menu.append(parent)
+                level = self.adaptive_level
+                sub = self._submenu(f"Adaptive level  ·  {level}%")
+                for delta in (-5, 5):
+                    item = Gtk.MenuItem.new_with_label("Decrease by 5%" if delta < 0 else "Increase by 5%")
+                    item.set_sensitive(level > 0 if delta < 0 else level < 100)
+                    item.connect("activate", lambda _, d=delta: self.set_adaptive_level(level + d))
+                    sub.append(item)
+                sub.append(Gtk.SeparatorMenuItem())
+                for preset in range(0, 101, 25):
+                    self._choice(sub, f"{preset}%", preset == level,
+                                 lambda _, v=preset: self.set_adaptive_level(v), radio=True)
 
-        # ----- toggles — switches feel more like the panel's ToggleRow -----
-        ca_visible = self.has_airpods and self.supports_ca
-        one_visible = self.has_airpods and self.supports_onebud
-        if ca_visible or one_visible:
-            self._add_sep()
-            self._add_header(markup_section("Features"))
-            if ca_visible:
-                self._add_check(
-                    '<span weight="bold">Conversation awareness</span>\n<span size="small" foreground="#77767b">Lower volume when you talk</span>',
-                    "audio-input-microphone-symbolic", self.ca, lambda v: self.set_ca(v)
-                )
-            if one_visible:
-                self._add_check(
-                    '<span weight="bold">One-bud ANC</span>\n<span size="small" foreground="#77767b">Keep cancellation with one pod in</span>',
-                    "audio-headphones-symbolic", self.onebud, lambda v: self.set_onebud(v)
-                )
-
-        # ----- ear detection — single row that cycles, with icon hint -----
         if self.has_airpods:
             self._add_sep()
-            icon_map_ear = {
-                Model.EAR_PAUSE_ONE_OUT: "media-playback-pause-symbolic",
-                Model.EAR_PAUSE_BOTH_OUT: "media-playback-stop-symbolic",
-                Model.EAR_DISABLED: "media-playback-start-symbolic",
-            }
-            icon = icon_map_ear.get(self.ear_behavior, "media-playback-pause-symbolic")
-            name = Model.ear_detection_name(self.ear_behavior)
-            self._add_item(f'<span weight="bold">Ear detection</span>  <span foreground="#77767b">·  {name}</span>', icon_name=icon, callback=lambda: self.cycle_ear())
+            self._add_header(markup_section("Playback"))
+            if self.supports_ca:
+                self._choice(self.menu, "Conversation awareness", self.ca, self.set_ca)
+            if self.supports_onebud:
+                self._choice(self.menu, "Noise cancellation with one earbud", self.onebud, self.set_onebud)
+            sub = self._submenu("Ear detection  ·  " + Model.ear_detection_name(self.ear_behavior))
+            for behavior in range(Model.EAR_BEHAVIOR_COUNT):
+                self._choice(sub, Model.ear_detection_name(behavior), behavior == self.ear_behavior,
+                             lambda _, b=behavior: self.set_ear(b), radio=True)
 
-        # ----- footer actions — keep them quiet, not competing with battery -----
         self._add_sep()
-        if modes_visible:
-            self._add_item('<span foreground="#5e5c64">Cycle listening mode</span>  <span size="small" foreground="#77767b">(right-click tray)</span>', icon_name="media-playlist-shuffle-symbolic", sensitive=not self._busy, callback=lambda: self.cycle_noise_mode())
-        self._add_item('<span foreground="#5e5c64">Refresh</span>', icon_name="view-refresh-symbolic", callback=lambda: self._load_status())
-        # debug path dimmed
-        self._add_header(f'<span size="small" foreground="#9a9996">{STATE_PATH}</span>')
-        quit_item = Gtk.MenuItem()
-        qbox = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
-        qimg = Gtk.Image.new_from_icon_name("application-exit-symbolic", Gtk.IconSize.MENU)
-        qbox.pack_start(qimg, False, False, 0)
-        qlbl = Gtk.Label()
-        qlbl.set_markup('<span foreground="#5e5c64">Quit indicator</span>')
-        qlbl.set_halign(Gtk.Align.START)
-        qbox.pack_start(qlbl, True, True, 0)
-        for ch in quit_item.get_children():
-            quit_item.remove(ch)
-        quit_item.add(qbox)
-        quit_item.connect("activate", lambda _: Gtk.main_quit())
-        quit_item.show_all()
-        self.menu.append(quit_item)
-
+        self._add_item("Refresh", icon_name="view-refresh-symbolic", callback=self._load_status)
+        self._add_item("Quit indicator", icon_name="application-exit-symbolic", callback=Gtk.main_quit)
         self.menu.show_all()
+        self._menu_signature = signature
         return
 
 def print_status_json():

@@ -71,6 +71,10 @@ The daemon writes to `$XDG_STATE_HOME/librepods/status.json` and listens on `$XD
 
 ### Tray indicator, the default
 
+![GTK tray menu with sample AirPods data](docs/indicator.png)
+
+Open **Ear detection** to choose a pause rule. In Adaptive mode, open **Adaptive level** for presets and 5% adjustments. The tray host controls the final menu styling.
+
 The indicator watches the status file with inotify. No polling, no background CPU when idle. When the file changes it rebuilds the menu.
 
 You will see battery, listening mode with only the modes your device has, adaptive level with plus and minus five percent, toggles for conversation awareness and one-bud ANC, and ear detection. Errors show right in the menu so you can see why a command failed.
